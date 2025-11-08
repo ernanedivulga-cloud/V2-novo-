@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Painel de Roleta — v2</title>
+  <style>
+    :root{
+      --bg:#0f1113; --panel:#111214; --accent:#f39c12; --muted:#9aa0a6; --card:#141516;
+      --good:#2ecc71; --bad:#e74c3c; --glass: rgba(255,255,255,0.03);
+      --tg:#0088cc;
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,Arial,sans-serif}
+    html,body{height:100%;margin:0;background:var(--bg);color:#fff}
+    header{background:#0b0c0d;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.03);display:flex;align-items:center;gap:12px}
+    header h1{margin:0;font-size:18px;color:var(--accent)}
+    .container{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:16px;height:calc(100% - 64px)}
+    /* left column */
+    .panel{background:var(--panel);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.5);overflow:auto}
+    .section-title{font-size:13px;color:var(--muted);margin-bottom:8px}
+    .input-row{display:flex;gap:8px;margin-bottom:10px}
+    input[type=number]{flex:1;padding:10px;border-radius:8px;border:none;background:var(--card);color:#fff}
+    button{background:var(--accent);color:#111;border:none;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .quick-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+    .quick-buttons button{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:6px;color:var(--muted)}
+    .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .stat{background:var(--glass);padding:10px;border-radius:8px;font-size:13px}
+    .histogram, .pie{height:140px;margin-bottom:10px;padding:8px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:8px}
+    .small{font-size:12px;color:var(--muted)}
+    .switch{display:flex;align-items:center;gap:8px}
+    .footer-actions{display:flex;gap:8px;margin-top:8px}
+    /* right column */
+    .right-col{display:flex;flex-direction:column;gap:12px;height:100%}
+    iframe#painel{width:100%;height:380px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+    .card{background:var(--panel);padding:12px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.5);overflow:auto}
+    .row{display:flex;gap:8px;align-items:center}
+    .label{font-size:13px;color:var(--muted);min-width:140px}
+    .history-list{max-height:160px;overflow:auto;padding-top:8px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:6px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03)}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px;color:var(--muted)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    /* simulator */
+    .sim-row{display:flex;gap:8px;align-items:center;margin-top:8px}
+    input[type=text],select{padding:8px;border-radius:8px;border:none;background:var(--card);color:#fff}
+    .alert{padding:8px;border-radius:8px;margin-bottom:8px}
+    .alert.warn{background:rgba(243,156,18,0.12);border:1px solid rgba(243,156,18,0.12);color:var(--accent)}
+    .alert.bad{background:rgba(231,76,60,0.08);border:1px solid rgba(231,76,60,0.08);color:var(--bad)}
+    .alert.good{background:rgba(46,204,113,0.08);border:1px solid rgba(46,204,113,0.08);color:var(--good)}
+    /* affiliate */
+    #afiliado-container{margin-top:10px;padding:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:10px;text-align:center}
+    #afiliado-btn{background:var(--accent);color:#111;padding:12px 18px;border-radius:8px;border:none;cursor:pointer}
+    /* telegram floating button */
+    .tg-fab{
+      position:fixed; right:18px; bottom:18px; width:56px; height:56px; border-radius:50%;
+      background:linear-gradient(180deg,var(--tg),#007ab3); box-shadow:0 8px 22px rgba(0,0,0,0.4);
+      display:flex;align-items:center;justify-content:center; cursor:pointer; z-index:9999;
+    }
+    .tg-fab svg{width:26px;height:26px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3))}
+    /* popup */
+    .tg-popup{
+      position:fixed; right:18px; bottom:86px; width:260px; background:var(--panel); border-radius:10px; padding:12px;
+      box-shadow:0 10px 30px rgba(0,0,0,0.5); z-index:9999; display:none; color:#fff;
+    }
+    .tg-popup .title{font-weight:700;margin-bottom:6px}
+    .tg-popup a{display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;text-decoration:none;color:inherit;border:1px solid rgba(255,255,255,0.03);margin-bottom:6px}
+    .tg-close{display:flex;justify-content:flex-end}
+    .tg-close button{background:transparent;border:none;color:var(--muted);cursor:pointer}
+    @media (max-width:920px){.container{grid-template-columns:1fr;max-height:none}.right-col{order:2}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Painel de Roleta — v2</h1>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+      <button id="themeToggle" class="btn-ghost">Alternar Tema</button>
+      <button id="clearAll" class="btn-ghost">Limpar Tudo</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- LEFT: Controls / stats -->
+    <div class="panel">
+      <div class="section-title">Adicionar número (0–36)</div>
+      <div class="input-row">
+        <input id="numInput" type="number" min="0" max="36" placeholder="Digite o número e pressione Enter" />
+        <button id="addBtn">Adicionar</button>
+      </div>
+
+      <div class="quick-buttons" id="quickBtns"></div>
+
+      <div class="section-title">Últimos lançamentos</div>
+      <div class="history-list card" id="historyList" style="padding:10px"></div>
+
+      <div class="section-title">Estatísticas rápidas</div>
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat"><div class="small">Total jogadas</div><div id="totalPlayed">0</div></div>
+        <div class="stat"><div class="small">Números distintos</div><div id="distinctCount">0</div></div>
+        <div class="stat"><div class="small">Último número</div><div id="lastNumber">—</div></div>
+        <div class="stat"><div class="small">Maior frequência</div><div id="topNumber">—</div></div>
+      </div>
+
+      <div style="height:8px"></div>
+      <div class="section-title">Heatmap (números)</div>
+      <div class="histogram" id="histogram"><canvas id="histCanvas" width="300" height="120"></canvas></div>
+
+      <div class="section-title">Distribuição de cores</div>
+      <div class="pie" id="pieArea"><canvas id="pieCanvas" width="300" height="120"></canvas></div>
+
+      <div style="height:8px"></div>
+      <div class="section-title">Alertas</div>
+      <div id="alerts"></div>
+
+      <div style="height:12px"></div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="small">Salvar / Exportar</div>
+        <div class="controls">
+          <button id="exportCsv" class="btn-ghost">Exportar CSV</button>
+          <button id="importCsv" class="btn-ghost">Importar CSV</button>
+          <input id="fileInput" type="file" accept=".csv" style="display:none" />
+        </div>
+      </div>
+
+      <div style="height:12px"></div>
+      <div class="section-title">Configurações rápidas</div>
+      <div class="row">
+        <div class="label small">Alertas sonoros</div>
+        <label class="switch"><input id="soundToggle" type="checkbox" checked /> <span class="small" style="margin-left:6px">Ativado</span></label>
+      </div>
+
+      <div style="height:10px"></div>
+      <div id="afiliado-container">
+        <div style="font-size:14px;margin-bottom:8px">O aplicativo funciona melhor nessa casa. Crie sua conta aqui e use o app de graça!</div>
+        <button id="afiliado-btn">Abrir Casa (Grátis)</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: iframe + simulation + strategies -->
+    <div class="right-col">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div>
+            <div class="small">Painel embutido</div>
+            <div style="font-weight:600">Integração (iframe)</div>
+          </div>
+          <div class="small" style="color:var(--muted)">Conectado externamente</div>
+        </div>
+        <iframe id="painel" src="https://ea98bba1-painel-roleta-nine.lasy.pro/"></iframe>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Simulador de banca</div>
+        <div class="row sim-row">
+          <div style="flex:1">
+            <div class="small">Banca inicial (USD)</div>
+            <input id="bankInput" type="number" min="1" step="0.01" value="100" />
+          </div>
+          <div style="flex:1">
+            <div class="small">Aposta base</div>
+            <input id="betInput" type="number" min="0.01" step="0.01" value="1" />
+          </div>
+          <div style="flex:1">
+            <div class="small">Tipo de aposta</div>
+            <select id="betType">
+              <option value="number">Número (paga 35x)</option>
+              <option value="color">Cor (vermelho/preto)</option>
+              <option value="parity">Par/Ímpar</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <div>
+            <div class="small">Estratégia</div>
+            <select id="strategySelect">
+              <option value="none">Nenhuma</option>
+              <option value="martingale">Martingale</option>
+              <option value="fibonacci">Fibonacci</option>
+              <option value="dalembert">D'Alembert</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="small">Rodadas a simular</div>
+            <input id="simRounds" type="number" min="1" value="50" />
+          </div>
+
+          <div style="display:flex;align-items:flex-end">
+            <button id="runSim">Rodar Simulação</button>
+          </div>
+        </div>
+
+        <div id="simResult" style="margin-top:10px"></div>
+
+        <div style="height:8px"></div>
+        <div class="section-title">Salvar / Aplicar Estratégias</div>
+        <div class="row">
+          <input id="strategyName" type="text" placeholder="Nome da estratégia" />
+          <button id="saveStrategy" class="btn-ghost">Salvar</button>
+        </div>
+
+        <div style="height:8px"></div>
+        <div class="small">Estratégias salvas</div>
+        <div id="savedStrategies"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Histórico completo / Exportar</div>
+        <table id="historyTable">
+          <thead><tr><th>#</th><th>Número</th><th>Cor</th><th>Hora</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Telegram floating button (bottom-right) -->
+  <div class="tg-fab" id="tgFab" title="Abrir Telegram">
+    <!-- Telegram SVG icon -->
+    <svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <path fill="#fff" d="M120 0C53.7 0 0 53.7 0 120s53.7 120 120 120 120-53.7 120-120S186.3 0 120 0zm55.5 78.6l-21 99.1c-1.6 6.9-5.9 8.6-11.9 5.3l-32.9-24.3-15.9 15.3c-1.8 1.8-3.3 3.3-6.8 3.3l2.4-34.1 62-56.2c2.7-2.4-.6-3.8-4.2-1.4L80 116.8 44.7 103.9c-6.2-2.1-6.3-6.2 1.3-9.2L168 74.2c5.9-1.6 11 2 7.5 4.4z"/>
+    </svg>
+  </div>
+
+  <div class="tg-popup" id="tgPopup" role="dialog" aria-hidden="true">
+    <div class="tg-close"><button id="tgCloseBtn">✕</button></div>
+    <div class="title">Conecte-se com a equipe</div>
+    <a href="https://t.me/vouvencer86grupofree" target="_blank" rel="noopener noreferrer">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" style="opacity:0.9"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.98 7.66l-1.89 8.92c-.14.62-.52.77-1.05.48l-2.91-2.15-1.4 1.35c-.15.15-.28.28-.57.28l.21-3.06 5.56-5.01c.24-.21-.05-.33-.38-.12L8.3 13.8 6.33 12.9c-.55-.21-.56-.59.12-.87L16.98 9.66c.44-.14.84.07.9.36.06.28-.07.62-.9.64z"/></svg>
+      <div>
+        <div style="font-weight:600">Grupo oficial</div>
+        <div class="small">vouvencer86grupofree</div>
+      </div>
+    </a>
+    <a href="https://t.me/vouvencercanalyoutube" target="_blank" rel="noopener noreferrer">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" style="opacity:0.9"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.98 7.66l-1.89 8.92c-.14.62-.52.77-1.05.48l-2.91-2.15-1.4 1.35c-.15.15-.28.28-.57.28l.21-3.06 5.56-5.01c.24-.21-.05-.33-.38-.12L8.3 13.8 6.33 12.9c-.55-.21-.56-.59.12-.87L16.98 9.66c.44-.14.84.07.9.36.06.28-.07.62-.9.64z"/></svg>
+      <div>
+        <div style="font-weight:600">Privado / Suporte</div>
+        <div class="small">vouvencercanalyoutube</div>
+      </div>
+    </a>
+  </div>
+
+  <audio id="ding" src=""></audio>
+
+<script>
+/* Core JS (same as earlier) */
+const AFFILIATE_URL = "https://1wyvrz.life/?p=f2rb";
+const IFRAME_URL = "https://ea98bba1-painel-roleta-nine.lasy.pro/";
+const RED_SET = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+const STORAGE_KEY = "roleta_v2_data_v1";
+
+let state = { history: [], strategies:{}, settings:{sound:true, theme:'dark'} };
+
+function colorOf(n){ if(n===0) return 'green'; return RED_SET.has(n)?'red':'black'; }
+function nowISO(){ return new Date().toISOString(); }
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function loadState(){ const raw = localStorage.getItem(STORAGE_KEY); if(raw) try{ state = JSON.parse(raw); }catch(e){ console.warn(e) } }
+function formatTime(iso){ const d=new Date(iso); return d.toLocaleString(); }
+
+loadState();
+document.getElementById('painel').src = IFRAME_URL;
+document.getElementById('afiliado-btn').addEventListener('click',()=>window.open(AFFILIATE_URL,'_blank'));
+document.getElementById('clearAll').addEventListener('click',()=>{
+  if(!confirm('Limpar todo o histórico e configurações locais?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  state = {history:[], strategies:{}, settings:{sound:true, theme:'dark'}};
+  applyTheme(); renderAll(); alert('Dados limpos');
+});
+document.getElementById('themeToggle').addEventListener('click',()=>{
+  state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(); saveState();
+});
+function applyTheme(){
+  if(state.settings.theme === 'light'){
+    document.documentElement.style.setProperty('--bg','#f5f6f7');
+    document.documentElement.style.setProperty('--panel','#ffffff');
+    document.documentElement.style.setProperty('--accent','#ff8a00');
+    document.documentElement.style.setProperty('--muted','#55606a');
+    document.documentElement.style.setProperty('--card','#f0f2f4');
+  } else {
+    document.documentElement.style.setProperty('--bg','#0f1113');
+    document.documentElement.style.setProperty('--panel','#111214');
+    document.documentElement.style.setProperty('--accent','#f39c12');
+    document.documentElement.style.setProperty('--muted','#9aa0a6');
+    document.documentElement.style.setProperty('--card','#141516');
+  }
+}
+applyTheme();
+
+const numInput = document.getElementById('numInput');
+const addBtn = document.getElementById('addBtn');
+const quickBtns = document.getElementById('quickBtns');
+const historyList = document.getElementById('historyList');
+const totalPlayed = document.getElementById('totalPlayed');
+const distinctCount = document.getElementById('distinctCount');
+const lastNumber = document.getElementById('lastNumber');
+const topNumber = document.getElementById('topNumber');
+const histCanvas = document.getElementById('histCanvas');
+const pieCanvas = document.getElementById('pieCanvas');
+const alertsDiv = document.getElementById('alerts');
+const exportCsvBtn = document.getElementById('exportCsv');
+const importCsvBtn = document.getElementById('importCsv');
+const fileInput = document.getElementById('fileInput');
+const soundToggle = document.getElementById('soundToggle');
+const ding = document.getElementById('ding');
+
+soundToggle.checked = state.settings.sound ?? true;
+soundToggle.addEventListener('change', e => { state.settings.sound = e.target.checked; saveState(); });
+
+addBtn.addEventListener('click', ()=>submitNumber());
+numInput.addEventListener('keydown', e=>{ if(e.key === 'Enter') submitNumber(); });
+
+function makeQuickButtons(){
+  quickBtns.innerHTML = '';
+  for(let i=0;i<=36;i++){
+    const b = document.createElement('button');
+    b.textContent = i;
+    b.onclick = ()=>addNumber(i);
+    quickBtns.appendChild(b);
+  }
+}
+makeQuickButtons();
+
+function submitNumber(){
+  const v = Number(numInput.value);
+  if(Number.isInteger(v) && v>=0 && v<=36){
+    addNumber(v);
+    numInput.value = '';
+    numInput.focus();
+  } else alert('Digite um número entre 0 e 36');
+}
+
+function addNumber(n,opts={source:'manual'}){
+  const color = colorOf(n);
+  state.history.unshift({n, color, time: nowISO(), source: opts.source || 'manual'});
+  if(state.history.length > 2000) state.history.length = 2000;
+  saveState();
+  renderAll();
+  analyzeAlerts();
+}
+
+function renderAll(){
+  renderHistoryList();
+  renderStats();
+  renderHistogram();
+  renderPie();
+  renderTable();
+  renderSavedStrategies();
+}
+function renderHistoryList(){
+  historyList.innerHTML = '';
+  const max = Math.min(state.history.length, 30);
+  for(let i=0;i<max;i++){
+    const it = state.history[i];
+    const el = document.createElement('div');
+    el.style.display='flex';el.style.justifyContent='space-between';el.style.padding='6px 0';
+    el.innerHTML = `<div style="display:flex;gap:8px;align-items:center">
+      <div style="width:36px;height:36px;border-radius:6px;background:${it.color==='red'? '#8b1f12' : it.color==='black'? '#111' : '#2d8f72'};display:flex;align-items:center;justify-content:center;font-weight:700">${it.n}</div>
+      <div><div style="font-weight:600">${it.n}</div><div class="small">${it.color} • ${new Date(it.time).toLocaleTimeString()}</div></div>
+    </div>
+    <div style="text-align:right"><button class="btn-ghost" onclick='removeIndex(${i})'>Remover</button></div>`;
+    historyList.appendChild(el);
+  }
+}
+function removeIndex(i){ state.history.splice(i,1); saveState(); renderAll(); }
+
+function renderStats(){
+  totalPlayed.textContent = state.history.length;
+  const counts = {};
+  for(const it of state.history) counts[it.n] = (counts[it.n]||0)+1;
+  const distinct = Object.keys(counts).length;
+  distinctCount.textContent = distinct;
+  lastNumber.textContent = state.history[0] ? `${state.history[0].n} (${state.history[0].color})` : '—';
+  let top = null;
+  for(const k in counts){ if(!top || counts[k] > counts[top]) top = k; }
+  topNumber.textContent = top ? `${top} (${counts[top]})` : '—';
+}
+
+function renderHistogram(){
+  const ctx = histCanvas.getContext('2d');
+  ctx.clearRect(0,0,histCanvas.width,histCanvas.height);
+  const counts = new Array(37).fill(0);
+  for(const it of state.history) counts[it.n]++;
+  const max = Math.max(...counts,1);
+  const w = histCanvas.width;
+  const h = histCanvas.height;
+  const gap = 2;
+  const barW = (w - (37-1)*gap)/37;
+  for(let i=0;i<37;i++){
+    const barH = (counts[i]/max) * (h-20);
+    const x = i*(barW+gap);
+    const y = h - barH;
+    ctx.fillStyle = RED_SET.has(i) ? '#b73d2b' : (i===0? '#2d8f72' : '#222');
+    ctx.fillRect(x, y, barW, barH);
+    ctx.fillStyle = '#888';
+    ctx.font = '10px sans-serif';
+    if(barW>10) ctx.fillText(i, x+2, h-2);
+  }
+}
+
+function renderPie(){
+  const ctx = pieCanvas.getContext('2d');
+  ctx.clearRect(0,0,pieCanvas.width,pieCanvas.height);
+  const reds = state.history.filter(x=>x.color==='red').length;
+  const blacks = state.history.filter(x=>x.color==='black').length;
+  const greens = state.history.filter(x=>x.color==='green').length;
+  const total = Math.max(reds+blacks+greens,1);
+  const centerX = pieCanvas.width/2;
+  const centerY = pieCanvas.height/2;
+  const radius = Math.min(centerX, centerY) - 10;
+  let start = -Math.PI/2;
+  [[reds,'#b73d2b'],[blacks,'#111'],[greens,'#2d8f72']].forEach(([val,color])=>{
+    const ang = (val/total)*(Math.PI*2);
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.arc(centerX, centerY, radius, start, start+ang);
+    ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+    start += ang;
+  });
+  ctx.fillStyle = '#fff'; ctx.font='11px sans-serif';
+  ctx.fillText(`Vermelho: ${reds}`, 10, 12);
+  ctx.fillText(`Preto: ${blacks}`, 10, 26);
+  ctx.fillText(`Verde: ${greens}`, 10, 40);
+}
+
+function analyzeAlerts(){
+  alertsDiv.innerHTML = '';
+  if(state.history.length < 2) return;
+  if(state.history[0].n === state.history[1].n){
+    showAlert('repeat', `Número repetido: ${state.history[0].n} saiu duas vezes seguidas`, 'warn');
+  }
+  let streak = 1;
+  for(let i=1;i<state.history.length;i++){
+    if(state.history[i].color === state.history[0].color) streak++;
+    else break;
+  }
+  if(streak>=4) showAlert('colorStreak', `Sequência de ${streak} ${state.history[0].color} seguidos`, 'bad');
+}
+function showAlert(key, text, type='warn'){
+  const el = document.createElement('div');
+  el.className = 'alert ' + (type==='bad' ? 'bad' : type==='good' ? 'good' : 'warn');
+  el.textContent = text;
+  alertsDiv.appendChild(el);
+  if(state.settings.sound) { beep(); }
+}
+function beep(){
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 800;
+    o.connect(g); g.connect(ctx.destination);
+    g.gain.value = 0.02;
+    o.start();
+    setTimeout(()=>{ o.stop(); ctx.close(); }, 120);
+  }catch(e){}
+}
+
+exportCsvBtn.addEventListener('click', ()=>{
+  if(state.history.length === 0) return alert('Histórico vazio');
+  let csv = 'index,number,color,time,source\n';
+  for(let i=0;i<state.history.length;i++){
+    const it = state.history[i];
+    csv += `${i+1},${it.n},${it.color},${it.time},${it.source}\n`;
+  }
+  const blob = new Blob([csv],{type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'roleta_history.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+importCsvBtn.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    const txt = ev.target.result;
+    parseCSVImport(txt);
+  };
+  reader.readAsText(f);
+});
+
+function parseCSVImport(txt){
+  const lines = txt.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(lines.length < 2) return alert('CSV inválido');
+  const rows = lines.slice(1);
+  for(const r of rows){
+    const parts = r.split(',');
+    if(parts.length < 4) continue;
+    const n = Number(parts[1]);
+    const color = parts[2];
+    const time = parts[3];
+    if(!Number.isNaN(n) && n>=0 && n<=36) state.history.unshift({n,color,time,source:'import'});
+  }
+  saveState(); renderAll();
+  alert('Importado com sucesso');
+}
+
+const runSimBtn = document.getElementById('runSim');
+runSimBtn.addEventListener('click', runSimulation);
+
+function runSimulation(){
+  const rounds = Math.max(1, Number(document.getElementById('simRounds').value || 50));
+  const bankStart = Number(document.getElementById('bankInput').value) || 100;
+  const baseBet = Number(document.getElementById('betInput').value) || 1;
+  const betType = document.getElementById('betType').value;
+  const strategy = document.getElementById('strategySelect').value;
+  const outcomes = state.history.slice().reverse();
+  while(outcomes.length < rounds){
+    const r = Math.floor(Math.random()*37);
+    outcomes.push({n:r, color: colorOf(r)});
+  }
+  let bank = bankStart;
+  let bet = baseBet;
+  let fib = [1,1,2,3,5,8,13,21,34,55]; let fibIdx = 0;
+  let dal = 0;
+  const results = [];
+  for(let r=0;r<rounds;r++){
+    const out = outcomes[r];
+    if(strategy === 'martingale'){
+      // bet persists across loop (initially baseBet)
+    } else if(strategy === 'fibonacci'){
+      bet = baseBet * (fib[fibIdx] || fib[fib.length-1]);
+    } else if(strategy === 'dalembert'){
+      bet = Math.max(baseBet + dal, 0.01);
+    } else { bet = baseBet; }
+    if(bet > bank) bet = bank;
+    let win=false, payout=0;
+    if(betType === 'number'){
+      const playerNum = (state.history[0] ? state.history[0].n : 0);
+      if(out.n === playerNum){ win = true; payout = bet * 35; }
+    } else if(betType === 'color'){
+      const playerColor = (state.history[0] ? state.history[0].color : 'red');
+      if(out.color === playerColor){ win = true; payout = bet * 1; }
+    } else if(betType === 'parity'){
+      const playerParity = ((state.history[0] ? state.history[0].n : 1) % 2 === 0 ? 'even' : 'odd');
+      if(out.n !== 0){
+        const outParity = (out.n % 2 === 0 ? 'even' : 'odd');
+        if(outParity === playerParity){ win = true; payout = bet * 1; }
+      } else win = false;
+    }
+    if(win){
+      bank += payout;
+      if(strategy === 'martingale') bet = baseBet;
+      if(strategy === 'fibonacci') fibIdx = 0;
+      if(strategy === 'dalembert') dal = Math.max(0, dal-1);
+    } else {
+      bank -= bet;
+      if(strategy === 'martingale') bet = Math.min(bank, bet*2);
+      if(strategy === 'fibonacci') fibIdx = Math.min(fib.length-1, fibIdx+1);
+      if(strategy === 'dalembert') dal += 1;
+    }
+    results.push({round: r+1, out: out.n, outColor: out.color, stake: bet, win, bank});
+    if(bank <= 0) break;
+  }
+  const last = results[results.length-1];
+  const wins = results.filter(r=>r.win).length;
+  const losses = results.length - wins;
+  const html = `<div class="small">Rodadas: ${results.length} | Vitórias: ${wins} | Derrotas: ${losses}</div>
+    <div style="margin-top:8px">Saldo inicial: ${bankStart.toFixed(2)} → Saldo final: ${bank.toFixed(2)}</div>
+    <div style="height:8px"></div>
+    <div style="max-height:160px;overflow:auto">
+      <table><thead><tr><th>#</th><th>Saída</th><th>Cor</th><th>Stake</th><th>Win</th><th>Bank</th></tr></thead>
+      <tbody>` + results.map(r=>`<tr><td>${r.round}</td><td>${r.out}</td><td>${r.outColor}</td><td>${Number(r.stake).toFixed(2)}</td><td>${r.win? '✓':'✗'}</td><td>${Number(r.bank).toFixed(2)}</td></tr>`).join('') + `</tbody></table></div>`;
+  document.getElementById('simResult').innerHTML = html;
+}
+
+const strategyNameInput = document.getElementById('strategyName');
+const saveStrategyBtn = document.getElementById('saveStrategy');
+saveStrategyBtn.addEventListener('click', ()=>{
+  const name = (strategyNameInput.value || '').trim();
+  if(!name) return alert('Digite um nome para a estratégia');
+  state.strategies[name] = {
+    betType: document.getElementById('betType').value,
+    baseBet: Number(document.getElementById('betInput').value||1),
+    strategy: document.getElementById('strategySelect').value,
+    savedAt: nowISO()
+  };
+  strategyNameInput.value = '';
+  saveState(); renderSavedStrategies();
+});
+function renderSavedStrategies(){
+  const box = document.getElementById('savedStrategies');
+  box.innerHTML = '';
+  const keys = Object.keys(state.strategies);
+  if(!keys.length){ box.innerHTML = '<div class="small">Nenhuma</div>'; return; }
+  keys.forEach(k=>{
+    const s = state.strategies[k];
+    const div = document.createElement('div');
+    div.style.display='flex';div.style.justifyContent='space-between';div.style.padding='6px 0';
+    div.innerHTML = `<div><strong>${k}</strong><div class="small">${s.strategy} • ${s.betType} • base ${s.baseBet}</div></div>
+      <div style="display:flex;gap:6px"><button class="btn-ghost" onclick='applySaved("${k}")'>Aplicar</button><button class="btn-ghost" onclick='deleteSaved("${k}")'>Excluir</button></div>`;
+    box.appendChild(div);
+  });
+}
+window.applySaved = function(name){
+  const s = state.strategies[name];
+  if(!s) return;
+  document.getElementById('betType').value = s.betType;
+  document.getElementById('betInput').value = s.baseBet;
+  document.getElementById('strategySelect').value = s.strategy;
+  alert('Estratégia aplicada ao simulador');
+}
+window.deleteSaved = function(name){
+  if(!confirm('Excluir essa estratégia?')) return;
+  delete state.strategies[name];
+  saveState(); renderSavedStrategies();
+}
+
+function renderTable(){
+  const tb = document.querySelector('#historyTable tbody');
+  tb.innerHTML = '';
+  for(let i=0;i<state.history.length;i++){
+    const it = state.history[i];
+    const tr = document.createElement('tr');
+    const idx = document.createElement('td'); idx.textContent = i+1;
+    const num = document.createElement('td'); num.textContent = it.n;
+    const col = document.createElement('td'); col.textContent = it.color;
+    const ttime = document.createElement('td'); ttime.textContent = formatTime(it.time);
+    tr.appendChild(idx); tr.appendChild(num); tr.appendChild(col); tr.appendChild(ttime);
+    tb.appendChild(tr);
+  }
+}
+
+renderAll();
+analyzeAlerts();
+window.removeIndex = function(i){ removeIndex(i); };
+
+// Telegram FAB logic
+const tgFab = document.getElementById('tgFab');
+const tgPopup = document.getElementById('tgPopup');
+const tgCloseBtn = document.getElementById('tgCloseBtn');
+
+tgFab.addEventListener('click', (e)=>{
+  tgPopup.style.display = (tgPopup.style.display === 'block') ? 'none' : 'block';
+});
+tgCloseBtn.addEventListener('click', ()=> tgPopup.style.display = 'none');
+document.addEventListener('click', (e)=>{
+  if(!tgPopup.contains(e.target) && !tgFab.contains(e.target)){
+    tgPopup.style.display = 'none';
+  }
+});
+
+</script>
+</body>
+</html>
